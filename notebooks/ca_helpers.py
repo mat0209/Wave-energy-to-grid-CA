@@ -45,6 +45,15 @@ GEO = BASE / "geo"
 sys.path.insert(0, str(WORKFLOW / "scripts"))
 import solve_network as sn  # noqa: E402
 
+import wave_power  # noqa: E402  (notebooks/wave_power.py)
+
+# Solver override without touching the configs: CA_SOLVER=highs uses the config's `highs-default` options
+# (no Gurobi license needed, but much slower). Unset = the config's solver (Gurobi).
+# For HiGHS, crossover is switched on: without it the IPM solution can fail to map back through presolve
+# on zones4 (HiGHS model status "Unknown", junk dispatch). CA_SOLVER_THREADS sets the thread count.
+SOLVER_OVERRIDE = os.environ.get("CA_SOLVER")
+SOLVER_THREADS = os.environ.get("CA_SOLVER_THREADS")
+
 with open(NETWORKS["zones4"][1]) as f:
     CONFIG = yaml.safe_load(f)
 
@@ -106,6 +115,10 @@ def normalize_params(params: dict) -> dict:
     results and the Snakemake reproduction check stay valid.
     """
     p = normalize_nuclear(params)
+    if p.get("wave"):
+        p["wave"] = wave_power.wave_settings(p)  # store every wave setting, so a change re-solves
+    else:
+        p.pop("wave", None)
     p = {**p, **{k: v for k, v in RENEWABLE_DEFAULTS.items() if k not in p}}
     mode = p["renewables"]
     if mode is None:
@@ -155,6 +168,9 @@ def apply_params(n: pypsa.Network, params: dict) -> None:
         off = n.generators.index[n.generators.carrier.isin(off_carriers)]
         n.generators.loc[off, "p_nom_extendable"] = True
         n.generators.loc[off, ["p_nom_min", "p_nom_max"]] = 0.0
+
+    if params.get("wave"):
+        wave_power.add_wave(n, params)
 
 
 def add_annual_renewable_constraint(n: pypsa.Network, params: dict) -> None:
@@ -224,6 +240,13 @@ def solve(n: pypsa.Network, params: dict, log_path: Path, network: str = "zones4
     config = yaml.safe_load(NETWORKS[network][1].read_text())
     config["electricity"]["erm"] = {"all": float(params["erm_margin"])}
     solving = config["solving"]
+    if SOLVER_OVERRIDE:
+        solving["solver"] = {"name": SOLVER_OVERRIDE, "options": f"{SOLVER_OVERRIDE}-default"}
+        opts = solving["solver_options"][f"{SOLVER_OVERRIDE}-default"]
+        if SOLVER_OVERRIDE == "highs":
+            opts["run_crossover"] = "on"
+        if SOLVER_THREADS:
+            opts["threads"] = int(SOLVER_THREADS)
     # solve_network.py reads a global `snakemake` object; give it the fields it uses.
     sn.snakemake = SimpleNamespace(
         params=SimpleNamespace(solving=solving, foresight=config["foresight"]),
@@ -250,9 +273,12 @@ def solve(n: pypsa.Network, params: dict, log_path: Path, network: str = "zones4
                 sn.store_ERM_duals(n)
     finally:
         sn.extra_functionality = original_extra
-    status = getattr(n.model, "status", "ok")  # quiet() hides solve_network's warning for a non-optimal solve
-    if status != "ok":
-        raise RuntimeError(f"Solve finished with status '{status}'; see {log_path}")
+    # quiet() hides solve_network's warning for a non-optimal solve. Check the termination condition too:
+    # linopy can report status "ok" when HiGHS ends with model status "Unknown".
+    status = str(getattr(n.model, "status", "ok"))
+    condition = str(getattr(n.model, "termination_condition", "optimal"))
+    if status != "ok" or condition != "optimal":
+        raise RuntimeError(f"Solve finished with status '{status}' / '{condition}'; see {log_path}")
     return n
 
 
@@ -293,6 +319,8 @@ def scenario_name(params: dict, network: str, tag: str | None = None) -> str:
         parts.append("imp" + _number(p["import_price"]))
     if p["erm_margin"] != BASE_PARAMS["erm_margin"]:
         parts.append("erm" + _number(round(p["erm_margin"] * 100, 1)))
+    if p.get("wave"):
+        parts.append("wave-" + _number(p["wave"]["cost_scenario"]))
     if tag:
         parts.append(_number(tag))
     return "_".join(parts)
@@ -364,7 +392,7 @@ TZ = "Etc/GMT+8"  # snapshots are UTC; figures use Pacific Standard Time (UTC-8,
 
 STACK_ORDER = [
     "nuclear", "geothermal", "biomass", "hydro", "coal", "oil", "CCGT-95CCS", "CCGT", "OCGT",
-    "onwind", "offwind_floating", "solar", "imports",
+    "wave", "onwind", "offwind_floating", "solar", "imports",
     "battery", "4hr_battery_storage", "8hr_battery_storage", "PHS",
 ]
 
@@ -387,6 +415,11 @@ def local_time(index):
 
 def ca_buses(n):
     return n.buses.index[n.buses.reeds_state == "CA"]
+
+
+def ca_nodes(n):
+    """California grid nodes for maps and price tables: CA buses without the offshore wave hubs."""
+    return n.buses.index[(n.buses.reeds_state == "CA") & (n.buses.carrier != "wave_hub")]
 
 
 def ca_mask(n, component):
@@ -484,7 +517,7 @@ def ca_balance(n):
 
 
 def price_table(n):
-    buses = ca_buses(n)
+    buses = ca_nodes(n)
     lmp = n.buses_t.marginal_price[buses]
     load = n.loads_t.p.T.groupby(n.loads.bus).sum().T.reindex(columns=buses)
     return pd.DataFrame({
@@ -496,7 +529,7 @@ def price_table(n):
 
 def curtailment_table(n):
     w = weights(n)
-    g = n.generators[ca_mask(n, "generators") & n.generators.carrier.isin(["solar", "onwind", "offwind_floating"])]
+    g = n.generators[ca_mask(n, "generators") & n.generators.carrier.isin(["solar", "onwind", "offwind_floating", "wave"])]
     pmax = n.get_switchable_as_dense("Generator", "p_max_pu")[g.index]
     avail = pmax.mul(g.p_nom_opt).mul(w, axis=0).sum().groupby(g.carrier).sum()
     used = n.generators_t.p[g.index].mul(w, axis=0).sum().groupby(g.carrier).sum()
@@ -515,7 +548,7 @@ def interchange_table(n):
     mc = n.get_switchable_as_dense("Link", "marginal_cost")
     flow_out = n.links_t.p0[out_i].mul(w, axis=0)
     revenue = -(flow_out * mc[out_i]).sum().sum()
-    lmp = n.buses_t.marginal_price[buses].mean(axis=1)
+    lmp = n.buses_t.marginal_price[buses.difference(n.buses.index[n.buses.carrier == "wave_hub"])].mean(axis=1)
     return pd.Series({
         "imports_TWh": (bal["imports"] * w).sum() / 1e6,
         "exports_TWh": -(bal["exports"] * w).sum() / 1e6,
@@ -582,6 +615,7 @@ TABLES = {
     "interchange": interchange_table,
     "erm": erm_summary,
     "renewables": renewable_summary,
+    "wave": wave_power.wave_table,
 }
 
 
@@ -674,7 +708,7 @@ def fig_dispatch(n, which="peak"):
 
 
 def fig_prices(n):
-    lmp = n.buses_t.marginal_price[ca_buses(n)]
+    lmp = n.buses_t.marginal_price[ca_nodes(n)]
     prof = lmp.groupby(local_time(lmp.index).hour).mean()
     fig, ax = plt.subplots(figsize=(7, 3.6))
     for bus in prof.columns:
@@ -719,7 +753,7 @@ def fig_network(n):
     """
     import geopandas as gpd
 
-    buses = ca_buses(n)
+    buses = ca_nodes(n)
     reeds = gpd.read_file(GEO / "reeds_shapes.geojson").set_index("name")
     states = gpd.read_file(GEO / "state_boundaries.geojson")
     shapes = node_shapes(buses)
@@ -868,6 +902,8 @@ def key_metrics(n):
         "new battery GW": cap.loc[cap.index.str.contains("Battery", case=False), "built_GW"].sum(),
         "gas (CCGT+OCGT+CCS) GW": cap.loc[cap.index.str.contains("Gas|Ccs", case=False), "optimal_GW"].sum(),
         "exports TWh": ic["exports_TWh"],
+        "wave GW": wt.loc["TOTAL", "built_MW"] / 1e3 if len(wt := wave_power.wave_table(n)) else 0.0,
+        "wave TWh": wt.loc["TOTAL", "energy_TWh"] if len(wt) else 0.0,
         "renewable share %": (rs := renewable_summary(n))["renewable share of load % (net of exports)"],
         "renewable share % hourly": rs["renewable share % matched hourly"],
     }).round(2)
@@ -885,7 +921,7 @@ def compare_scenarios():
         rows[d.name] = pd.concat([pd.Series(params, dtype=object), metrics])
     table = pd.DataFrame(rows).T
     # Parameters first (in PARAMS order), then metrics in key_metrics order.
-    param_cols = ["network", *BASE_PARAMS, *RENEWABLE_DEFAULTS, "new_nuclear"]
+    param_cols = ["network", *BASE_PARAMS, *RENEWABLE_DEFAULTS, "new_nuclear", "wave"]
     first = [c for c in param_cols if c in table.columns]
     table = table[first + [c for c in metric_cols if c not in first]]
     table.to_csv(OUTPUTS / "comparison.csv")

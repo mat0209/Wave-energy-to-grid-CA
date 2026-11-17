@@ -1,0 +1,15 @@
+export_price: 40
+import_price: 60
+erm_margin: 0.15
+wave:
+  cost_scenario: aggressive
+  max_mw_per_site: 3800
+  lifetime: 20
+  discount_rate: 0.07
+  availability: 0.95
+  array_loss: 0.95
+  cable_usd_per_mw_km: 4000
+  landfall_usd_per_mw: 150000
+  cable_lifetime: 40
+  cable_efficiency: 0.98
+  sites: null
