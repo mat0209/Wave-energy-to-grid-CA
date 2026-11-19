@@ -37,9 +37,11 @@ BASE = ROOT / "base"
 NETWORKS = {
     "zones4": (BASE / "network_2035.nc", BASE / "config_2035.yaml"),  # 4 ReEDS zones
     "hybrid25": (BASE / "network_2035_hybrid25.nc", BASE / "config_2035_hybrid25.yaml"),  # 25 nodes (base)
+    # 25 nodes, 2030 / 2040 / 2045 investment periods, solved myopically (notebooks/ca_pathway.py)
+    "pathway25": (BASE / "network_pathway_hybrid25.nc", BASE / "config_pathway_hybrid25.yaml"),
 }
-SOLVE_TIME = {"zones4": "2-4 min", "hybrid25": "~15 min, close other heavy apps"}
-BUSES = {"zones4": 4, "hybrid25": 25}  # California buses, for scenario names
+SOLVE_TIME = {"zones4": "2-4 min", "hybrid25": "~15 min, close other heavy apps", "pathway25": "~45 min (3 years)"}
+BUSES = {"zones4": 4, "hybrid25": 25, "pathway25": 25}  # California buses, for scenario names
 GEO = BASE / "geo"
 
 sys.path.insert(0, str(WORKFLOW / "scripts"))
@@ -53,6 +55,7 @@ import wave_power  # noqa: E402  (notebooks/wave_power.py)
 # on zones4 (HiGHS model status "Unknown", junk dispatch). CA_SOLVER_THREADS sets the thread count.
 SOLVER_OVERRIDE = os.environ.get("CA_SOLVER")
 SOLVER_THREADS = os.environ.get("CA_SOLVER_THREADS")
+SOLVER_OPTIONS = os.environ.get("CA_SOLVER_OPTIONS")
 
 with open(NETWORKS["zones4"][1]) as f:
     CONFIG = yaml.safe_load(f)
@@ -181,13 +184,14 @@ def add_annual_renewable_constraint(n: pypsa.Network, params: dict) -> None:
     transmission losses over the year, but single hours can still run on gas if other hours compensate.
     """
     m = n.model
-    w = n.snapshot_weightings.generators
-    w_da = xr.DataArray(w.values, coords={"snapshot": m["Generator-p"].indexes["snapshot"]}, dims="snapshot")
+    sns = m["Generator-p"].indexes["snapshot"]  # only this period's snapshots in a myopic pathway
+    w = n.snapshot_weightings.generators.loc[sns]
+    w_da = xr.DataArray(w.values, coords={"snapshot": sns}, dims="snapshot")
 
     gens = n.generators.index[n.generators.carrier.isin(eligible_carriers(params))]
     exports = n.links.index[(n.links.carrier == "exports") & n.links.bus0.isin(ca_buses(n))]
     loads = n.loads.index[ca_mask(n, "loads")]
-    load_mwh = float(n.get_switchable_as_dense("Load", "p_set")[loads].sum(axis=1).mul(w).sum())
+    load_mwh = float(n.get_switchable_as_dense("Load", "p_set").loc[sns, loads].sum(axis=1).mul(w).sum())
 
     lhs = (m["Generator-p"].sel(name=gens) * w_da).sum()
     if len(exports):
@@ -224,7 +228,7 @@ def add_hourly_renewable_constraint(n: pypsa.Network, params: dict) -> None:
         clean = clean - m["Link-p"].sel(name=exports).sum("name")
 
     upper = xr.DataArray(load_t.values, coords={"snapshot": sns}, dims="snapshot")
-    matched = m.add_variables(lower=-np.inf, upper=upper, name="CA_hourly_matched")
+    matched = m.add_variables(lower=0, upper=upper, name="CA_hourly_matched")  # >= 0: unbounded stalled Gurobi
     m.add_constraints(matched - clean <= 0, name="CA_hourly_matched_le_clean")
     share = float(params["renewable_share"])
     load_mwh = float((load_t * w).sum())
@@ -235,11 +239,18 @@ def add_hourly_renewable_constraint(n: pypsa.Network, params: dict) -> None:
 RENEWABLE_CONSTRAINTS = {"annual": add_annual_renewable_constraint, "hourly": add_hourly_renewable_constraint}
 
 
-def solve(n: pypsa.Network, params: dict, log_path: Path, network: str = "zones4") -> pypsa.Network:
-    """Solve exactly like the Snakemake solve_network rule, with scenario overrides in the config."""
+def solve(n: pypsa.Network, params: dict, log_path: Path, network: str = "zones4", extra_fn=None) -> pypsa.Network:
+    """Solve exactly like the Snakemake solve_network rule, with scenario overrides in the config.
+
+    extra_fn(n, snapshots), if given, replaces the renewable-target constraint (used by the myopic pathway,
+    whose target changes by year). The config's `foresight` decides perfect vs myopic.
+    """
     config = yaml.safe_load(NETWORKS[network][1].read_text())
     config["electricity"]["erm"] = {"all": float(params["erm_margin"])}
     solving = config["solving"]
+    if SOLVER_OPTIONS:  # e.g. CA_SOLVER_OPTIONS=gurobi-numeric-focus (a set in the config's solver_options)
+        solving["solver"]["options"] = SOLVER_OPTIONS
+        solving["solver_options"][SOLVER_OPTIONS].pop("name", None)  # a label, not a Gurobi parameter
     if SOLVER_OVERRIDE:
         solving["solver"] = {"name": SOLVER_OVERRIDE, "options": f"{SOLVER_OVERRIDE}-default"}
         opts = solving["solver_options"][f"{SOLVER_OVERRIDE}-default"]
@@ -258,7 +269,12 @@ def solve(n: pypsa.Network, params: dict, log_path: Path, network: str = "zones4
     # solve_network() passes the module-level extra_functionality to PyPSA; wrap it to add our constraint.
     original_extra = sn.extra_functionality
     add_target = RENEWABLE_CONSTRAINTS.get(params.get("renewables"))
-    if add_target:
+    if extra_fn:
+        def extra(n, snapshots):
+            original_extra(n, snapshots)
+            extra_fn(n, snapshots)
+        sn.extra_functionality = extra
+    elif add_target:
         def extra(n, snapshots):
             original_extra(n, snapshots)
             add_target(n, params)

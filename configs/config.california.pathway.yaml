@@ -1,0 +1,16 @@
+# ====================================================================
+# Pathway overlay: 2030, 2040 and 2045 instead of 2035 (myopic, like O'ahu).
+# ====================================================================
+# Stack last, after config.california.hybrid25.yaml. All three years are
+# CPUC SERVM forecast years. The network holds one investment period per
+# year; notebooks/ca_pathway.py solves them in order and carries each
+# year's builds into the next (myopic foresight).
+# ====================================================================
+
+run:
+  name: "california-pathway-county"
+
+scenario:
+  planning_horizons: [2030, 2040, 2045]
+
+foresight: myopic
