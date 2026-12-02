@@ -13,12 +13,14 @@ Usage (from the repo root):
     pypsa-usa/.venv/bin/python notebooks/ca_pathway.py sb100:P2          # one pathway
     pypsa-usa/.venv/bin/python notebooks/ca_pathway.py --all --list      # print every pathway name
     pypsa-usa/.venv/bin/python notebooks/ca_pathway.py --summary         # rebuild outputs/pathway/pathways.csv
+    ... ca_pathway.py --variant lv1.25_halfcap sb100:P2   # a variant (VARIANTS): other network/caps/folder
 
 Writes outputs/pathway/<name>/network.nc (all three years), and per year outputs/pathway/<name>/<year>/ with the
 same tables and figures as a single-year scenario, plus outputs/pathway/<name>/metrics_by_year.csv.
 """
 
 import argparse
+import os
 import time
 
 import numpy as np
@@ -39,17 +41,37 @@ POLICIES = {
     },
 }
 WAVE_CASES = ["none"] + wave_power.SCENARIOS
+# Variants of the whole set of pathways: base network, output folder, wave setting overrides.
+VARIANTS = {
+    "default": dict(network="pathway25", out=OUT, wave={}),
+    # Transmission may grow to 1.25x today's line volume over the pathway (lv1.25, cumulative), and each
+    # wave site is capped at half its theoretical upper bound (data/wave/site_capacity_bounds.csv).
+    "lv1.25_halfcap": dict(network="pathway25_lv125", out=ca.OUTPUTS / "pathway_lv1.25_halfcap",
+                           wave={"max_mw_per_site": wave_power.caps_from_bounds(0.5)}),
+    # same, but no site above 3,800 MW: min(half the upper bound, 3,800 MW)
+    "lv1.25_halfcap_max3.8": dict(network="pathway25_lv125", out=ca.OUTPUTS / "pathway_lv1.25_halfcap_max3.8",
+                                  wave={"max_mw_per_site": {k: min(v, 3800.0) for k, v in
+                                                            wave_power.caps_from_bounds(0.5).items()}}),
+}
+VARIANT = VARIANTS["default"]
+
+
+def set_variant(name: str) -> None:
+    global NETWORK, OUT, VARIANT
+    VARIANT = VARIANTS[name]
+    NETWORK, OUT = VARIANT["network"], VARIANT["out"]
 COMPONENTS = ["Generator", "StorageUnit", "Link", "Store", "Line"]
 
 
 def pathway_name(policy: str, wave: str) -> str:
-    return f"25bus_{policy}_2030-2045_{'nowave' if wave == 'none' else 'wave-' + wave}"
+    suffix = "_careful2045" if os.environ.get("CAREFUL_YEARS") else ""  # 2045 solved with NumericFocus
+    return f"25bus_{policy}_2030-2045_{'nowave' if wave == 'none' else 'wave-' + wave}{suffix}"
 
 
 def params_for(wave: str) -> dict:
     params = dict(ca.BASE_PARAMS)
     if wave != "none":
-        params["wave"] = {"cost_scenario": wave}
+        params["wave"] = {"cost_scenario": wave, **VARIANT["wave"]}
     return params
 
 
@@ -81,7 +103,7 @@ def period_view(n, period: int):
     return v
 
 
-def year_metrics(v, policy: str, wave: str, period: int) -> pd.Series:
+def year_metrics(v, policy: str, wave: str, period: int, quality: dict) -> pd.Series:
     rs = ca.renewable_summary(v)
     target = POLICIES[policy].get(period, {})
     extra = pd.Series({
@@ -89,7 +111,17 @@ def year_metrics(v, policy: str, wave: str, period: int) -> pd.Series:
         "target": f"{target['renewable_share']:.0%} {target['renewables']}" if target else "none",
         "clean (RE + nuclear) share %": rs["renewable + nuclear share % (net of exports)"],
         "clean share % hourly": rs["renewable + nuclear share % matched hourly"],
+        "solve": quality.get("termination", "optimal"),
+        "solve gap %": round(float(quality.get("gap_pct", 0.0)), 3),
     })
+    if target:  # near-optimal solves may miss the target slightly: flag anything under target - 0.1 pt
+        nuc = target.get("nuclear_counts", True)
+        key = {("hourly", True): "renewable + nuclear share % matched hourly",
+               ("hourly", False): "renewable share % matched hourly",
+               ("annual", True): "renewable + nuclear share % (net of exports)",
+               ("annual", False): "renewable share of load % (net of exports)"}[(target["renewables"], nuc)]
+        share = rs[key]
+        extra["target met (within 0.1 pt)"] = bool(share >= 100 * target["renewable_share"] - 0.1)
     wt = wave_power.wave_table(v)
     sites = wt.drop("TOTAL").built_MW.add_prefix("wave MW ") if len(wt) else pd.Series(dtype=float)
     return pd.concat([extra, ca.key_metrics(v), sites])
@@ -111,11 +143,13 @@ def run(policy: str, wave: str, force: bool = False):
         n = ca.load(ca.NETWORKS[NETWORK][0])
         ca.apply_params(n, params)
         n = ca.solve(n, params, out / "solver.log", NETWORK, extra_fn=make_extra(policy, params))
-        bad = {y: sc for y, sc in getattr(n, "status_by_period", {}).items() if sc != ("ok", "optimal")}
+        ok = {("ok", "optimal"), ("ok", "near-optimal")}  # near-optimal: barrier stalled within a 1% gap
+        bad = {y: sc for y, sc in getattr(n, "status_by_period", {}).items() if sc not in ok}
         if bad:
             raise RuntimeError(f"[{name}] not optimal in {bad}; see {out / 'solver.log'}")
         gc = getattr(n, "global_constraints_by_period", pd.DataFrame())
         gc.to_csv(out / "global_constraints_by_year.csv")
+        pd.DataFrame(getattr(n, "quality_by_period", {})).T.rename_axis("year").to_csv(out / "solve_quality.csv")
         stats = {"network": NETWORK, "solve_minutes": round((time.time() - start) / 60, 1),
                  "peak_ram_GB": round(ca.peak_ram_gb(), 1)}
         with ca.quiet():
@@ -124,8 +158,12 @@ def run(policy: str, wave: str, force: bool = False):
         (out / "run_stats.yaml").write_text(yaml.safe_dump(stats, sort_keys=False))
         print(f"[{name}] solved in {stats['solve_minutes']} min, peak RAM {stats['peak_ram_GB']} GB", flush=True)
 
+    if getattr(n, "model", None) is not None:
+        n.model.solver_model = None  # n.copy() refuses networks with an attached solver model
     gc_path = out / "global_constraints_by_year.csv"
     gc = pd.read_csv(gc_path, index_col=0) if gc_path.exists() and gc_path.stat().st_size > 2 else pd.DataFrame()
+    q_path = out / "solve_quality.csv"
+    quality = pd.read_csv(q_path, index_col=0).to_dict("index") if q_path.exists() else {}
     rows = []
     for period in [int(p) for p in n.investment_periods]:
         with ca.quiet():
@@ -134,8 +172,8 @@ def run(policy: str, wave: str, force: bool = False):
             for name_gc, r in (gc[gc.period == period].iterrows() if len(gc) else []):
                 v.add("GlobalConstraint", name_gc, sense=r.get("sense", "<="), constant=r.get("constant", 0.0),
                       mu=r.get("mu", np.nan))
-        ca.export(v, f"pathway/{name}/{period}")
-        rows.append(year_metrics(v, policy, wave, period))
+        ca.export(v, f"{OUT.relative_to(ca.OUTPUTS)}/{name}/{period}")  # per-year tables/figures in this variant's folder
+        rows.append(year_metrics(v, policy, wave, period, quality.get(period, {})))
     table = pd.DataFrame(rows)
     table.to_csv(out / "metrics_by_year.csv", index=False)
     print(table.set_index("year")[["system cost G$", "clean share % hourly", "wave GW", "solar GW",
@@ -144,11 +182,14 @@ def run(policy: str, wave: str, force: bool = False):
 
 
 def summary():
-    tables = [pd.read_csv(p) for p in sorted(OUT.glob("*/metrics_by_year.csv"))]
+    careful = bool(os.environ.get("CAREFUL_YEARS"))  # summarise the runs of this mode only
+    tables = [pd.read_csv(p) for p in sorted(OUT.glob("*/metrics_by_year.csv"))
+              if ("careful" in p.parent.name) == careful]
     if tables:
         t = pd.concat(tables, ignore_index=True)
-        t.to_csv(OUT / "pathways.csv", index=False)
-        print(f"{len(t)} rows -> {OUT / 'pathways.csv'}")
+        f = OUT / ("pathways_careful2045.csv" if careful else "pathways.csv")
+        t.to_csv(f, index=False)
+        print(f"{len(t)} rows -> {f}")
 
 
 if __name__ == "__main__":
@@ -158,7 +199,9 @@ if __name__ == "__main__":
     ap.add_argument("--list", action="store_true", help="only print the pathway specs")
     ap.add_argument("--summary", action="store_true")
     ap.add_argument("--force", action="store_true")
+    ap.add_argument("--variant", default="default", choices=list(VARIANTS))
     args = ap.parse_args()
+    set_variant(args.variant)
     todo = [(p, w) for p in POLICIES for w in WAVE_CASES] if args.all else [tuple(s.split(":")) for s in args.pathways]
     if args.list:
         print("\n".join(f"{p}:{w}" for p, w in todo))

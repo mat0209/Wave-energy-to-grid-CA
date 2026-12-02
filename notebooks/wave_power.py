@@ -13,7 +13,7 @@ Scenario parameters (all optional except the presence of the `wave` key):
 
     params["wave"] = {
         "cost_scenario": "P2",           # P1 ... P6
-        "max_mw_per_site": 3800,
+        "max_mw_per_site": 3800,         # one number for every site, or {site: MW}
         "lifetime": 20,                  # years
         "discount_rate": 0.07,
         "availability": 0.95,            # applied to the 400 kW device curves
@@ -57,6 +57,18 @@ def wave_settings(params: dict) -> dict:
     if not w:
         return {}
     return {**DEFAULTS, **(w if isinstance(w, dict) else {})}
+
+
+def site_cap(s: dict, site: str) -> float:
+    """Cap (MW) for one site: max_mw_per_site is a number for all sites or a {site: MW} mapping."""
+    cap = s["max_mw_per_site"]
+    return float(cap[site]) if isinstance(cap, dict) else float(cap)
+
+
+def caps_from_bounds(fraction: float = 0.5, column: str = "Capacity Upper Bound (MW)") -> dict:
+    """{site: MW} = fraction x the site's theoretical bound in data/wave/site_capacity_bounds.csv."""
+    b = pd.read_csv(DATA / "site_capacity_bounds.csv").set_index("Name")[column]
+    return {site: round(float(v) * fraction, 1) for site, v in b.items()}
 
 
 def annuity(r: float, n: float) -> float:
@@ -131,14 +143,14 @@ def add_wave(n: pypsa.Network, params: dict) -> pd.DataFrame:
         for y in years:
             capex, opex = cost[y].capex_musd_per_mw * 1e6, cost[y].opex_musd_per_mw_yr * 1e6
             n.add("Generator", f"{name} wave {y}" if multi else f"{name} wave", bus=hub, carrier="wave",
-                  p_nom_extendable=True, p_nom_max=float(s["max_mw_per_site"]), p_max_pu=cf[name],
+                  p_nom_extendable=True, p_nom_max=site_cap(s, name), p_max_pu=cf[name],
                   marginal_cost=0.0, capital_cost=annuity(s["discount_rate"], s["lifetime"]) * capex + opex,
                   wave_capex_usd_per_mw=capex, wave_opex_usd_per_mw_yr=opex, wave_site=name,
                   lifetime=float(s["lifetime"]), build_year=y)
         if free_cable:
             # Cabling is in the device CapEx: a fixed, cost-free link rated at the site cap (losses only).
             n.add("Link", f"{name} wave export", bus0=hub, bus1=bus, carrier="wave_export",
-                  p_nom=float(s["max_mw_per_site"]), efficiency=s["cable_efficiency"], capital_cost=0.0,
+                  p_nom=site_cap(s, name), efficiency=s["cable_efficiency"], capital_cost=0.0,
                   wave_site=name)
         else:
             km = float(site.get("cable_km", np.nan))
@@ -150,16 +162,29 @@ def add_wave(n: pypsa.Network, params: dict) -> pd.DataFrame:
                       capital_cost=cable_cc, lifetime=float(s["cable_lifetime"]), build_year=y, wave_site=name)
         rows.append({"site": name, "bus": bus, "annual_cf": cf[name].iloc[:len(cf) // len(years)].mean()})
 
+    cap = s["max_mw_per_site"]
+    cap_txt = f"{min(cap.values()):,.0f}-{max(cap.values()):,.0f}" if isinstance(cap, dict) else f"{cap:,.0f}"
     for y in years:
         c = cost[y]
         print(f"wave: {len(rows)} sites, {s['cost_scenario']} {y} capex {c.capex_musd_per_mw:.2f} $M/MW, "
               f"opex {c.opex_musd_per_mw_yr:.4f} $M/MW-yr -> "
               f"{(annuity(s['discount_rate'], s['lifetime']) * c.capex_musd_per_mw + c.opex_musd_per_mw_yr) * 1e3:,.0f}"
-              f" k$/MW-yr, max {s['max_mw_per_site']:,.0f} MW/site, cable {'in capex' if free_cable else 'costed'}")
+              f" k$/MW-yr, max {cap_txt} MW/site, cable {'in capex' if free_cable else 'costed'}")
     return pd.DataFrame(rows).set_index("site")
 
 
-def add_site_cap_constraint(n: pypsa.Network, snapshots, max_mw: float) -> None:
+def shore_bus(n: pypsa.Network) -> pd.Series:
+    """Map each bus to itself, except wave hubs, which map to the coastal node their export cable lands on.
+
+    Used by the maps so wave shows up in the pie of the node it feeds instead of as its own offshore pie.
+    """
+    m = pd.Series(n.buses.index, index=n.buses.index)
+    cables = n.links[n.links.carrier == "wave_export"]
+    m.update(cables.drop_duplicates("bus0").set_index("bus0").bus1)
+    return m
+
+
+def add_site_cap_constraint(n: pypsa.Network, snapshots, max_mw) -> None:
     """All vintages of a site in service in this period stay under the site cap (multi-year networks)."""
     g = n.generators[n.generators.carrier == "wave"]
     if g.empty or g.wave_site.nunique() == len(g):
@@ -171,7 +196,8 @@ def add_site_cap_constraint(n: pypsa.Network, snapshots, max_mw: float) -> None:
         ext = gs.index[gs.p_nom_extendable]
         fixed = float(gs.p_nom[~gs.p_nom_extendable].sum())
         if len(ext):
-            m.add_constraints(m["Generator-p_nom"].sel(name=list(ext)).sum() <= max_mw - fixed,
+            cap = float(max_mw[site]) if isinstance(max_mw, dict) else float(max_mw)
+            m.add_constraints(m["Generator-p_nom"].sel(name=list(ext)).sum() <= cap - fixed,
                               name=f"wave_site_cap_{site}")
 
 

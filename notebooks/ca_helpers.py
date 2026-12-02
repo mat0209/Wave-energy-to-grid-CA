@@ -39,9 +39,12 @@ NETWORKS = {
     "hybrid25": (BASE / "network_2035_hybrid25.nc", BASE / "config_2035_hybrid25.yaml"),  # 25 nodes (base)
     # 25 nodes, 2030 / 2040 / 2045 investment periods, solved myopically (notebooks/ca_pathway.py)
     "pathway25": (BASE / "network_pathway_hybrid25.nc", BASE / "config_pathway_hybrid25.yaml"),
+    # same, with transmission expansion up to 1.25x today's line volume (ll: v1.25)
+    "pathway25_lv125": (BASE / "network_pathway_hybrid25_lv1.25.nc", BASE / "config_pathway_hybrid25_lv1.25.yaml"),
 }
-SOLVE_TIME = {"zones4": "2-4 min", "hybrid25": "~15 min, close other heavy apps", "pathway25": "~45 min (3 years)"}
-BUSES = {"zones4": 4, "hybrid25": 25, "pathway25": 25}  # California buses, for scenario names
+SOLVE_TIME = {"zones4": "2-4 min", "hybrid25": "~15 min, close other heavy apps", "pathway25": "~45 min (3 years)",
+              "pathway25_lv125": "~1-2 h (3 years)"}
+BUSES = {"zones4": 4, "hybrid25": 25, "pathway25": 25, "pathway25_lv125": 25}  # California buses, for scenario names
 GEO = BASE / "geo"
 
 sys.path.insert(0, str(WORKFLOW / "scripts"))
@@ -293,6 +296,8 @@ def solve(n: pypsa.Network, params: dict, log_path: Path, network: str = "zones4
     # linopy can report status "ok" when HiGHS ends with model status "Unknown".
     status = str(getattr(n.model, "status", "ok"))
     condition = str(getattr(n.model, "termination_condition", "optimal"))
+    if hasattr(n, "status_by_period"):  # myopic: solve_network checked every year (near-optimal allowed)
+        condition = "optimal"
     if status != "ok" or condition != "optimal":
         raise RuntimeError(f"Solve finished with status '{status}' / '{condition}'; see {log_path}")
     return n
@@ -648,12 +653,19 @@ def show_tables(n):
 # ---------------------------------------------------------------------------
 
 
+def model_year(n) -> int:
+    """The year a (single-period) network represents: its investment period, or its snapshot year."""
+    if len(n.investment_periods):
+        return int(n.investment_periods[0])
+    return int(pd.DatetimeIndex(n.snapshots.get_level_values(-1))[0].year)
+
+
 def fig_capacity(n):
     t = capacity_table(n).sort_values("optimal_GW")
     fig, ax = plt.subplots(figsize=(7, 0.32 * len(t) + 1.2))
     y = np.arange(len(t))
     ax.barh(y + 0.2, t.existing_GW, height=0.38, color="#b9b9b9", label="Existing")
-    ax.barh(y - 0.2, t.optimal_GW, height=0.38, color="#2a6fdb", label="Optimal 2035")
+    ax.barh(y - 0.2, t.optimal_GW, height=0.38, color="#2a6fdb", label=f"Optimal {model_year(n)}")
     ax.set_yticks(y, t.index)
     ax.set_xlabel("GW")
     ax.set_title("Installed capacity", loc="left", fontweight="bold")
@@ -829,8 +841,11 @@ def fig_network(n):
                     color="#222222", zorder=4, bbox={"facecolor": "white", "edgecolor": "none", "alpha": 0.8, "pad": 1})
 
     # Pies: optimal capacity by carrier at each California zone
+    # wave farms sit on offshore hub buses: count them in the pie of the coastal node they connect to
+    shore = wave_power.shore_bus(n)
+    gens = n.generators[ca_mask(n, "generators")].assign(bus=lambda g: g.bus.map(shore))
     cap = pd.concat([
-        n.generators[ca_mask(n, "generators")].groupby(["bus", "carrier"]).p_nom_opt.sum(),
+        gens.groupby(["bus", "carrier"]).p_nom_opt.sum(),
         n.storage_units[ca_mask(n, "storage_units")].groupby(["bus", "carrier"]).p_nom_opt.sum(),
     ]).div(1e3)
     cap = cap[cap > 0.05]
@@ -852,8 +867,8 @@ def fig_network(n):
     ax.set_xlim(x0 - 1.0, x1 + 2.5)
     ax.set_ylim(y0 - 0.5, y1 + 1.8)
     ax.set_axis_off()
-    title = "Network — optimal 2035 capacity by node and transmission" if many else (
-        "Network — optimal 2035 capacity by zone, transmission and interties")
+    title = f"Network — optimal {model_year(n)} capacity by node and transmission" if many else (
+        f"Network — optimal {model_year(n)} capacity by zone, transmission and interties")
     ax.set_title(title, loc="left", fontweight="bold")
 
     carriers = sorted(cap.index.get_level_values("carrier").unique(), key=order)
@@ -865,7 +880,7 @@ def fig_network(n):
         handles.append(plt.Line2D([], [], color="#9f2ad5", linestyle="--", linewidth=1.5))
         labels.append("Interties (import / export capacity)")
     ax.legend(handles, labels, loc="center left", bbox_to_anchor=(1.0, 0.5), frameon=False, fontsize=8,
-              title="Pie size ∝ √(total GW)", title_fontsize=8)
+              title="Pie size ∝ √(total GW), same scale on every map\nWave counted at its landing node", title_fontsize=8)
     fig.tight_layout()
     return fig
 
