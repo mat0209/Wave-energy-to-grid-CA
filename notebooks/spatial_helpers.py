@@ -9,12 +9,13 @@ Nothing here solves a network.
 from pathlib import Path
 
 import geopandas as gpd
+import matplotlib.patheffects as pe
 import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
 from matplotlib.lines import Line2D
 from matplotlib.patches import Patch
-from shapely.geometry import MultiPolygon, Polygon
+from shapely.geometry import LineString, MultiPolygon, Polygon
 from shapely.ops import unary_union
 
 ROOT = Path(__file__).resolve().parents[1]  # repo root
@@ -385,6 +386,152 @@ def fig_hybrid(option="hybrid25"):
     fig.subplots_adjust(bottom=0.06, top=0.95)
     return fig
 
+
+# ---------------------------------------------------------------------------
+# Poster version of the 25-node map
+# ---------------------------------------------------------------------------
+
+POSTER_WRAP = {  # long node names split over two lines on the poster map
+    "Upper Sacramento Valley": "Upper Sacramento\nValley", "Sacramento + North Sierra": "Sacramento +\nNorth Sierra",
+    "North San Joaquin": "North\nSan Joaquin", "South San Joaquin": "South\nSan Joaquin",
+    "Inland Bay Area": "Inland\nBay Area", "Eastern Sierra": "Eastern\nSierra", "San Bernardino": "San\nBernardino",
+}
+# inland label placement that differs from the default (centred below the point): dx, dy (m), ha, va
+POSTER_PLACE = {"I04": (12000, 0, "left", "center"), "I05": (45000, 70000, "center", "top")}
+POSTER_CORRIDOR = "#6b6a66"
+POSTER_WEAK_TEXT = "#b8461a"  # darker than WEAK so orange text stays readable
+POSTER_WAVE = "#f5b400"  # wave sites (gold: stands out on the blue coast)
+POSTER_MINOR = "#5b7aa3"  # names of coastal nodes without a wave site
+WAVE_SITES_CSV = ROOT / "data" / "wave" / "wave_sites.csv"  # Bryan's 9 sites (add-wave branch), same file
+
+
+def wave_sites(option="hybrid25"):
+    """Candidate wave sites with the node each connects to.
+
+    Uses the node assigned in the sites file (node_hybrid25, zone_zones4); for other options, the nearest
+    coastal node.
+    """
+    sites = pd.read_csv(WAVE_SITES_CSV)
+    gdf = gpd.GeoDataFrame(sites, geometry=gpd.points_from_xy(sites.lon, sites.lat), crs=4326).to_crs(CRS)
+    column = {"hybrid25": "node_hybrid25", "zones4": "zone_zones4"}.get(option)
+    if column in gdf:
+        gdf["node"] = gdf[column]
+    else:
+        coast = nodes(option).query("coastal")
+        gdf["node"] = [coast.distance(g).idxmin() for g in gdf.geometry]
+    return gdf.set_index("site")
+
+
+def _poster_name(name):
+    name = name.split(" (")[0]  # drop zone codes such as "(p8)"
+    return POSTER_WRAP.get(name, name)
+
+
+def _spread(ys, gap):
+    """Push label y positions apart (top to bottom) so neighbours are at least `gap` apart."""
+    out = np.asarray(ys, float).copy()
+    order = np.argsort(-out)
+    for prev, cur in zip(order[:-1], order[1:]):
+        out[cur] = min(out[cur], out[prev] - gap)
+    return out
+
+
+def fig_hybrid_poster(option="hybrid25", title=None, subtitle=None):
+    """Large-type version of fig_hybrid for a poster.
+
+    Shows the candidate wave sites off California and the nodes hosting them; hosts that can export less
+    than WEAK_MW to the rest of California are flagged in orange. Other coastal names are muted.
+    """
+    with plt.rc_context({"font.family": ["Arial", "DejaVu Sans"]}):
+        nd = nodes(option)
+        pts = nd.representative_point()
+        corr = corridors(option)
+        coastal = nd.index[nd.coastal]
+        export = outbound(option).reindex(nd.index).fillna(0)
+        sites = wave_sites(option)
+        host = nd.index.isin(sites.node)
+        host = pd.Series(host, index=nd.index)
+        weak = host & (export < WEAK_MW)
+        tone = {**_tones(nd[nd.coastal], COAST_TINTS), **_tones(nd[~nd.coastal], INLAND_TINTS)}
+
+        fig, ax = plt.subplots(figsize=(13, 15))
+        fig.patch.set_facecolor(SURFACE)
+        OFFSHORE.plot(ax=ax, facecolor=OFFSHORE_FILL, edgecolor=COAST, linewidth=0.8, linestyle=(0, (3, 2)))
+        nd.plot(ax=ax, color=[tone[k] for k in nd.index], edgecolor="none")
+        COUNTIES.boundary.plot(ax=ax, color=SURFACE, linewidth=0.6, alpha=0.9)
+        nd.boundary.plot(ax=ax, color=NODE_EDGE, linewidth=1.6, zorder=2)
+
+        for _, r in corr.iterrows():
+            a, b = pts[r.a], pts[r.b]
+            cap = max(r.get("cap_ab", 0), r.get("cap_ba", 0))
+            lw = 1.0 + 6.5 * np.sqrt(cap / 15000)
+            ax.plot([a.x, b.x], [a.y, b.y], color=POSTER_CORRIDOR, lw=lw, alpha=0.75, solid_capstyle="round", zorder=3)
+        dot = np.where(weak, WEAK, np.where(nd.coastal, COAST_EDGE, INK2))
+        ax.scatter(pts.x, pts.y, s=np.where(weak, 150, 70), color=dot, edgecolor="white", linewidth=1.8, zorder=4.8)
+
+        # wave sites: large gold stars with a glow, and a thick outlined line to the node they would connect to
+        cable = [pe.withStroke(linewidth=5.5, foreground=NODE_EDGE)]
+        for name, site in sites.iterrows():
+            p = pts[site.node]
+            ax.plot([site.geometry.x, p.x], [site.geometry.y, p.y], color=POSTER_WAVE, lw=3,
+                    solid_capstyle="round", zorder=3.6, path_effects=cable)
+        sx, sy = sites.geometry.x, sites.geometry.y
+        for s, a in [(2200, 0.18), (1100, 0.3)]:  # soft glow, under cables and node dots
+            ax.scatter(sx, sy, s=s, color=POSTER_WAVE, edgecolor="none", alpha=a, zorder=3.05)
+        ax.scatter(sx, sy, s=650, marker="*", color=POSTER_WAVE, edgecolor=NODE_EDGE, linewidth=1.5, zorder=4.6)
+
+        # coastal names: out at sea, right-aligned just west of the shore, with leader lines;
+        # nodes hosting a wave site in bold (orange if they are a bottleneck), the others muted
+        shore = unary_union([*OFFSHORE.geometry, *nd.geometry, *sites.geometry.buffer(15000)])
+        xmin = shore.bounds[0]
+        cy = pts[coastal].y.values
+        for k, y in zip(coastal, _spread(cy, 34000)):
+            p = pts[k]
+            scan = LineString([(xmin - 1e5, y), (p.x, y)]).intersection(shore)
+            x = min(scan.bounds[0] if not scan.is_empty else p.x, p.x) - 18000
+            name = _poster_name(nd.name[k])
+            if not host[k]:
+                ax.plot([p.x, x + 4000], [p.y, y], color=COAST_EDGE, lw=1, alpha=0.4, zorder=3.5)
+                ax.text(x, y, name, ha="right", va="center", fontsize=15, color=POSTER_MINOR, zorder=5)
+                continue
+            colour = POSTER_WEAK_TEXT if weak[k] else "#173f73"
+            ax.plot([p.x, x + 4000], [p.y, y], color=WEAK if weak[k] else COAST_EDGE, lw=1.4, alpha=0.9, zorder=3.5)
+            ax.text(x, y, name, ha="right", va="center", fontsize=18, color=colour, fontweight="bold", zorder=5)
+
+        # inland names: on the map, with a white halo
+        halo = [pe.withStroke(linewidth=4, foreground=SURFACE)]
+        for k in nd.index[~nd.coastal]:
+            p = pts[k]
+            dx, dy, ha, va = POSTER_PLACE.get(k, (0, -14000, "center", "top"))
+            ax.text(p.x + dx, p.y + dy, _poster_name(nd.name[k]), ha=ha, va=va, fontsize=15, color=INK,
+                    fontweight="bold", linespacing=1.0, zorder=5, path_effects=halo)
+
+        ax.set_axis_off()
+        ax.set_aspect("equal")
+        x0, x1 = ax.get_xlim()
+        y0, y1 = ax.get_ylim()
+        ax.set_xlim(x0 - 170000, x1)  # room for the coastal names
+        ax.set_ylim(y0 + 20000, y1)
+
+        n_coast, n_inland = int(nd.coastal.sum()), int((~nd.coastal).sum())
+        fig.text(0.04, 0.975, title or f"A {len(nd)}-node model of California's grid", fontsize=38,
+                 fontweight="bold", color=INK, va="top")
+        fig.text(0.04, 0.932, subtitle or f"{n_coast} coastal counties keep their own node  ·  "
+                 f"{n_inland} inland groups  ·  {len(corr)} transmission corridors", fontsize=20, color=INK2, va="top")
+
+        handles = [
+            Patch(fc=COAST_TINTS[1], ec=NODE_EDGE, label="Coastal node"),
+            Patch(fc=INLAND_TINTS[0], ec=NODE_EDGE, label="Inland node"),
+            Line2D([], [], color=POSTER_CORRIDOR, lw=5, label="Corridor\n(width ∝ transfer limit)"),
+            Line2D([], [], ls="", marker="*", ms=30, mfc=POSTER_WAVE, mec=NODE_EDGE, mew=1.5,
+                   label="Candidate wave site"),
+            Line2D([], [], ls="", marker="o", ms=14, mfc=WEAK, mec="white", mew=1.5,
+                   label=f"Bottleneck: < {WEAK_MW} MW of\ntransmission out of the node"),
+        ]
+        ax.legend(handles=handles, loc="upper right", bbox_to_anchor=(1.0, 0.98), fontsize=17, frameon=False,
+                  handlelength=2.2, handleheight=1.3, labelspacing=0.9, borderpad=0)
+        fig.subplots_adjust(left=0.01, right=0.99, bottom=0.01, top=0.9)
+    return fig
 
 def fig_congestion(min_share=0.2):
     """58-county run: average price per county and the links that bind most often."""
