@@ -1,0 +1,6 @@
+site,lat,lon,county,node_hybrid25,zone_zones4,landing,cable_km
+WECC_F,40.4782,-124.4715,Humboldt,C02,p9,Humboldt Bay,43.8
+WECC_G,38.3924,-123.2007,Sonoma,C04,p9,Bodega Bay,17.8
+WECC_H,37.2039,-122.4706,San Mateo,C06,p9,Half Moon Bay,34.4
+WECC_I,35.5909,-121.2019,San Luis Obispo,C09,p9,Morro Bay,48.3
+WECC_J,34.4654,-120.5363,Santa Barbara,C10,p9,Gaviota,34.8
