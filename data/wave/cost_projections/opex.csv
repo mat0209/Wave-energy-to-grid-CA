@@ -1,0 +1,7 @@
+Year,2025,2030,2040,2050,Notes
+Projection-1,0.0257,0.0226,0.0115,0.0058,
+Projection-2,0.0373,0.0292,0.0156,0.0084,
+Projection-3,0.0487,0.0334,0.019,0.0109,
+Projection-4,0.1064401198,0.073,0.04152694611,0.02382335329,"CorPower 2032 estimates, scaling projection 3. In M$/MW/yr"
+Projection-5,0.1054,0.08697,0.05011,0.01325,Nature paper min 2050 cost [M$/MW]. 2025 is their 2020 costs. All values in 2018 dollars
+Projection-6,0.1054,0.09486,0.07378,0.0527,Nature paper max 2050 cost  [M$/MW]. 2025 is their 2020 costs. All values in 2018 dollars
