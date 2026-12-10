@@ -1,19 +1,18 @@
 # Wave energy capacity expansion: O'ahu (PyPSA)
 
-Branch `oahu` of the wave-energy project. The other branches hold the West Coast model (`west-coast`), the
-California PyPSA-USA wave runs (`california-pypsa-usa`), the Fig. 6-style PyPSA maps (`pypsa-plots`) and an
-overview (`wave-overview`).
+The O'ahu part of the wave-energy project. The California model is in the rest of this repository (see the
+README at the root).
 
 | | O'ahu (v2) |
 |---|---|
-| Structure | 1 island bus; every wave site has its own offshore hub bus and an export cable the optimizer sizes; myopic pathway 2030 -> 2040 -> 2045; 3-hourly year |
+| Structure | 1 island bus; every wave site has its own offshore hub bus and an export cable the optimizer sizes (no cost of its own, the wave CapEx includes it; 2% losses); myopic pathway 2030 -> 2040 -> 2045; 3-hourly year |
 | Wave sites | 6 (`data/Oahu Wave Values - Sheet1.csv`), cap 3.8 GW each |
-| Wave costs | aggressive / moderate / conservative table by year (`data/wave_costs.csv`) |
+| Wave costs | six cost projections P1–P6 by year (`data/wave_costs.csv`, from `data/wave_cost_projections/`); CapEx includes the export cable |
 | Demand | temperature-driven placeholder (7.6 TWh gross, 1,200 MW peak); drop-in slot `data/oahu/load_hourly.csv` |
 | Existing fleet | EIA-860 2023, unit by unit (23 oil units, H-POWER, biodiesel engines, wind, solar, batteries) + 2024–25 pipeline |
 | Operations | linearized unit commitment for oil steam, combined-cycle and CT units |
 | Reliability | 30% energy reserve margin every step (HECO Adequacy of Supply) + 135 MW spinning reserve |
-| Policy | `least_cost` and the Hawai'i RPS (40% 2030, 70% 2040, 100% 2045) |
+| Policy | `least_cost` and the Hawai'i RPS: 40% in 2030 and 70% in 2040 (annual), 95% clean matched hourly in 2045 (the statute sets 100%) |
 | New options | utility solar, onshore wind, floating offshore wind, 4-h batteries, biodiesel engines, wave |
 
 ## Setup
@@ -39,7 +38,7 @@ python make_maps.py --oahu-scenario rps_2045:3000
 ```
 
 `run_oahu.py` uses Gurobi when a full license is found, otherwise HiGHS (`--solver highs`).
-`--only rps:moderate least_cost:none` runs selected pathways.
+`--only rps:P2 least_cost:none` runs selected pathways.
 
 ## Files
 
