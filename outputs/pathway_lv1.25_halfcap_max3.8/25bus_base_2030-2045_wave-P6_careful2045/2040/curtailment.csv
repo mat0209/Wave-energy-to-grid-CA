@@ -1,0 +1,4 @@
+,available_TWh,dispatched_TWh,curtailed_TWh,curtailed_%
+Onshore Wind,4.02,4.0,0.01,0.27
+Solar,171.12,165.7,5.41,3.16
+Wave,0.89,0.89,0.0,0.15

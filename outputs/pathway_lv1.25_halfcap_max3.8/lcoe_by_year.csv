@@ -1,0 +1,17 @@
+,2030,2040,2045
+Solar,37.0,27.0,25.0
+Onshore wind,146.0,134.0,128.0
+Floating offshore wind,114.0,65.0,60.0
+Gas CC (55% CF),61.0,59.0,58.0
+Gas CC + 95% CCS (85% CF),58.0,58.0,55.0
+Gas CT (20% CF),111.0,106.0,104.0
+Nuclear (90% CF),69.0,62.0,58.0
+Hydrogen CT (20% CF),,265.0,260.0
+"Battery 4 h ($/MWh out, 1 cycle/day)",71.0,63.0,58.0
+"Battery 8 h ($/MWh out, 1 cycle/day)",61.0,53.0,48.0
+Wave P1,111.0,56.0,43.0
+Wave P2,144.0,77.0,59.0
+Wave P3,164.0,94.0,74.0
+Wave P4,73.0,42.0,33.0
+Wave P5,73.0,44.0,30.0
+Wave P6,79.0,62.0,53.0

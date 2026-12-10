@@ -1,0 +1,11 @@
+wave_site,built_MW,energy_TWh,capacity_factor,curtailed_%
+Big Sur,3130.4,15.366,0.56,10.709
+Channel Islands,2746.2,10.231,0.425,20.019
+Humboldt,3800.0,20.096,0.604,12.353
+Mendocino,3800.0,19.164,0.576,15.525
+Monterey,354.9,1.395,0.449,14.249
+Morro-Diablo,1960.4,8.097,0.471,19.242
+San Diego,0.0,0.0,,
+San Francisco,2876.9,15.614,0.62,0.05
+Santa Barbara,3800.0,16.262,0.489,16.549
+TOTAL,22468.8,106.225,0.54,

@@ -1,0 +1,7 @@
+name,type,investment_period,bus,carrier_attribute,sense,constant,mu,period
+CA_AB32_2030co2_limit,,,,,,,-27.9296416961804,2030
+all_ERM,,,,,,,,2030
+CA_AB32_2040co2_limit,,,,,,,-25.38308015835652,2040
+all_ERM,,,,,,,,2040
+CA_AB32_2045co2_limit,,,,,,,-77.78336873519969,2045
+all_ERM,,,,,,,,2045

@@ -1,0 +1,10 @@
+name,type,investment_period,bus,carrier_attribute,sense,constant,mu,period
+CA_AB32_2030co2_limit,,,,,,,-1.1303749254986156e-08,2030
+CA_renewable_share,,,,,,,16.232617433917817,2030
+all_ERM,,,,,,,,2030
+CA_AB32_2040co2_limit,,,,,,,-2.9441762684998706e-07,2040
+CA_renewable_share,,,,,,,40.0450656186259,2040
+all_ERM,,,,,,,,2040
+CA_AB32_2045co2_limit,,,,,,,-3.3614022943719006e-06,2045
+CA_hourly_renewable_share,,,,,,,87.87083976618779,2045
+all_ERM,,,,,,,,2045

@@ -1,0 +1,4 @@
+policy,wave,year,target,clean (RE + nuclear) share %,clean share % hourly,solve,solve gap %,system cost G$,CO2 in-state Mt,CO2 incl. imports Mt,CO2 price $/t,avg CA price $/MWh,solar GW,new battery GW,gas (CCGT+OCGT+CCS) GW,exports TWh,wave GW,wave TWh,renewable share %,renewable share % hourly,wave MW Big Sur,wave MW Channel Islands,wave MW Humboldt,wave MW Mendocino,wave MW Monterey,wave MW Morro-Diablo,wave MW San Diego,wave MW San Francisco,wave MW Santa Barbara
+base,P4,2030,none,63.46,61.25,optimal,0.0,15.97,39.2,47.78,27.93,49.76,69.87,0.0,17.8,15.72,0.0,0.0,55.34,53.26,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0
+base,P4,2040,none,69.55,67.85,optimal,0.0,20.96,27.92,33.34,24.68,39.28,83.79,0.0,27.33,30.12,16.38,87.36,63.76,62.15,3130.4,0.0,3800.0,3800.0,0.0,1960.4,0.0,2876.9,811.392
+base,P4,2045,none,65.75,64.09,optimal,0.0,24.48,8.68,22.42,97.33,46.83,83.93,0.0,36.26,32.92,22.47,115.44,64.66,63.0,3130.4,2746.2,3800.0,3800.0,354.9,1960.4,0.0,2876.9,3800.0

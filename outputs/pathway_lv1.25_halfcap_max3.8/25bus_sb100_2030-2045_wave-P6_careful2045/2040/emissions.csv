@@ -1,0 +1,9 @@
+,carrier,MtCO2
+in-state,Coal,0.09
+in-state,Combined-Cycle Gas,16.44
+in-state,Geothermal,1.8
+in-state,Oil,0.0
+in-state,Open-Cycle Gas,0.16
+out-of-state / imports,Combined-Cycle Gas,3.26
+out-of-state / imports,Geothermal,0.05
+out-of-state / imports,Unspecified Imports,1.06

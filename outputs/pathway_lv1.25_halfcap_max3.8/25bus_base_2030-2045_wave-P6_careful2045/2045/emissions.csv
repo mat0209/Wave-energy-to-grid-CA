@@ -1,0 +1,7 @@
+,carrier,MtCO2
+in-state,Ccgt-95Ccs,3.33
+in-state,Combined-Cycle Gas,3.53
+in-state,Geothermal,1.82
+out-of-state / imports,Combined-Cycle Gas,5.11
+out-of-state / imports,Geothermal,0.06
+out-of-state / imports,Unspecified Imports,8.84

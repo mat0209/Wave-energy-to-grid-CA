@@ -1,0 +1,15 @@
+,existing_GW,optimal_GW,built_GW,retired_GW
+Solar,32.36,83.88,51.51,0.0
+Wave,0.0,22.47,22.47,0.0
+Battery Storage,22.39,22.39,0.0,0.0
+Combined-Cycle Gas,24.91,20.33,1.7,6.28
+Unspecified Imports,19.67,19.67,0.0,0.0
+Ccgt-95Ccs,0.0,15.65,15.65,0.0
+Reservoir & Dam,12.98,12.98,0.0,0.0
+Pumped Hydro Storage,3.7,3.7,0.0,0.0
+Geothermal,2.94,2.94,0.0,0.0
+Onshore Wind,0.26,1.25,0.99,0.0
+Nuclear,0.64,0.64,0.0,0.0
+Oil,0.41,0.41,0.0,0.0
+Open-Cycle Gas,11.86,0.32,0.0,11.53
+Biomass,0.02,0.02,0.0,0.0

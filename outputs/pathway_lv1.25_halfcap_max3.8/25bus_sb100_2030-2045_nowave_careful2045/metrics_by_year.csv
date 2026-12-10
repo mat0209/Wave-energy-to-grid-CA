@@ -1,0 +1,4 @@
+policy,wave,year,target,clean (RE + nuclear) share %,clean share % hourly,solve,solve gap %,target met (within 0.1 pt),system cost G$,CO2 in-state Mt,CO2 incl. imports Mt,CO2 price $/t,avg CA price $/MWh,solar GW,new battery GW,gas (CCGT+OCGT+CCS) GW,exports TWh,wave GW,wave TWh,renewable share %,renewable share % hourly
+sb100,none,2030,60% annual,67.91,64.99,optimal,0.0,True,16.02,37.18,43.47,0.0,37.16,76.98,0.0,15.1,14.68,0.0,0.0,60.0,57.34
+sb100,none,2040,95% annual,95.0,84.35,optimal,0.0,True,25.37,20.89,26.28,0.0,21.54,180.27,56.89,14.99,18.59,0.0,0.0,89.29,79.63
+sb100,none,2045,95% hourly,102.21,95.0,optimal,0.0,True,32.97,7.96,11.03,0.0,18.04,224.99,89.68,14.99,46.34,0.0,0.0,101.31,94.14

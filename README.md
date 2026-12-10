@@ -13,7 +13,7 @@
 2. **O'ahu:** a single-bus PyPSA model with 6 wave sites, same years, with and without the Hawai'i RPS.
 3. Compare each case with a no-wave reference.
 
-**Status:** the final runs are done (their results still have to be added to `outputs/`) and the report is being written. The California runs of the report are the
+**Status:** the final runs are done and the report is being written. The California runs of the report are the
 `lv1.25_halfcap_max3.8` variant of `notebooks/ca_pathway.py` (transmission expansion up to 1.25× today's line
 volume, each wave site capped at min(half its upper bound, 3.8 GW)).
 
@@ -51,7 +51,11 @@ volume, each wave site capped at min(half its upper bound, 3.8 GW)).
 
 **Results**
 
+- `outputs/pathway_lv1.25_halfcap_max3.8/`: the final California runs used in the report (14 pathways: base and
+  SB 100 × no wave and P1–P6), with tables and figures per year and the summary `pathways_careful2045.csv`.
 - `outputs/<scenario>/`: tables (CSV) and figures (PNG) of each single-year scenario, plus `outputs/comparison.csv`.
+- `report_figures/`: the report's hourly, cost Sankey and map figures, the script that rebuilds them from
+  `outputs/` and `oahu/results/`, and the wave cost and method figures.
 - `outputs/archive_2035/`: the early 2035 runs (4 zones vs 25 nodes, HiGHS vs Gurobi, first wave runs) and their
   comparison table. The report does not use them.
 - Solved networks (`network.nc`) are not in git: they are large and can be regenerated.

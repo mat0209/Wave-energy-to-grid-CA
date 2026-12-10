@@ -1,0 +1,16 @@
+carrier,capex_G$,opex_G$,total_G$
+Ccgt-95Ccs,5.509,6.052,11.561
+Solar,4.499,0.002,4.501
+Ac,2.874,0.001,2.875
+Reservoir & Dam,2.448,0.0,2.449
+Geothermal,1.331,0.043,1.374
+Unspecified Imports,0.0,1.33,1.33
+Combined-Cycle Gas,0.597,0.665,1.262
+Battery Storage,0.728,0.0,0.728
+Nuclear,0.395,0.064,0.459
+Onshore Wind,0.186,-0.041,0.145
+Biomass,0.01,0.001,0.011
+Open-Cycle Gas,0.008,0.0,0.008
+Dc,0.008,0.0,0.008
+Exports,0.0,-1.291,-1.291
+TOTAL,18.594,6.828,25.421

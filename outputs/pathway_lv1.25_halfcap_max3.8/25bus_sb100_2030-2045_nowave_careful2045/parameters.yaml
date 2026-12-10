@@ -1,0 +1,18 @@
+export_price: 40
+import_price: 60
+erm_margin: 0.15
+network: pathway25_lv125
+policy: sb100
+targets:
+  2030:
+    renewables: annual
+    renewable_share: 0.6
+    nuclear_counts: false
+  2040:
+    renewables: annual
+    renewable_share: 0.95
+    nuclear_counts: true
+  2045:
+    renewables: hourly
+    renewable_share: 0.95
+    nuclear_counts: true

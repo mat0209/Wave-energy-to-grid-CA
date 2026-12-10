@@ -1,0 +1,1 @@
+Copied from /Users/bryanmendoza/Downloads/_gh_compare/repo/outputs/pathway_lv1.25_halfcap/25bus_base_2030-2045_wave-P3_careful2045: no site exceeds 3,800 MW in any year there, so the result is also optimal with the max-3.8-GW caps.
