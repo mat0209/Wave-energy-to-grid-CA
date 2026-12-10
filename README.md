@@ -108,3 +108,9 @@ volume, each wave site capped at min(half its upper bound, 3.8 GW)).
 - **Changing PyPSA-USA code** (in `pypsa-usa/`): commit and push inside `pypsa-usa/` on branch `wave-to-grid`
   (to the fork), then commit the updated `pypsa-usa` pointer in this repo.
 - After pulling, run `git submodule update` so `pypsa-usa/` matches the version this repo expects.
+
+## License
+
+The code in this repository is under the [MIT License](LICENSE). PyPSA and PyPSA-USA are also MIT-licensed.
+Input data (wave hindcast, EIA, NREL and other sources) stay under the terms of their providers, and the
+report, executive summary and poster in `deliverables/` are the authors' work, shared for reference.
