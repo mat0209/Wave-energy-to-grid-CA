@@ -120,7 +120,7 @@ OFFSHORE_WIND_LOSSES = 0.85      # wake, electrical, availability
 
 # --- Wave --------------------------------------------------------------------------------------------
 WAVE_COST_FILE = "data/wave_costs.csv"       # [USER] CapEx $M/MW and OpEx $M/MW-yr by year, Projections 1-6
-                                # (data/wave_cost_projections/). CapEx includes the export cable.
+                                # (same numbers as ../data/wave/cost_projections/). CapEx includes the export cable.
 WAVE_SCENARIOS = ["P1", "P2", "P3", "P4", "P5", "P6"]
 WAVE_SCENARIO_LABEL = {"P1": "P1 (low)", "P2": "P2 (mid)", "P3": "P3 (high)", "P4": "P4 (CorPower scaling)",
                        "P5": "P5 (Nature min)", "P6": "P6 (Nature max)"}

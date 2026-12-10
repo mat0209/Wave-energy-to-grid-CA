@@ -454,7 +454,7 @@ def run_pathway(ts, sites, fleet, policy, wave, solver):
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--solver", default="auto", choices=["auto", "gurobi", "highs"])
-    ap.add_argument("--only", nargs="*", help="pathways as policy:wave, e.g. rps:moderate least_cost:none")
+    ap.add_argument("--only", nargs="*", help="pathways as policy:wave, e.g. rps:P2 least_cost:none")
     ap.add_argument("--skip-sweep", action="store_true")
     args = ap.parse_args()
     for name in ["pypsa", "linopy", "gurobipy"]:

@@ -1,3 +1,5 @@
+from pathlib import Path
+
 import matplotlib
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
@@ -70,7 +72,8 @@ row_top = [486, 598, 710, 822, 934, 1046, 1158]
 RH = 94
 refs = ["$25.4B/yr", "$33.0B/yr", "$774M/yr", "$1,202M/yr"]
 
-data = {  # (saving %, GW) per column: CA base, CA SB100, Oahu LC, Oahu RPS
+data = {  # typed in from outputs/pathway_lv1.25_halfcap_max3.8/pathways_careful2045.csv and oahu/results/oahu/pathways.csv
+    # (saving %, GW) per column: CA base, CA SB100, Oahu LC, Oahu RPS
     "P1": [(2.6, "19.4"), (12.4, "22.5"), (14.8, "1.24"), (44.9, "1.34")],
     "P2": [(0.0, "0.4"), (8.7, "21.5"), (13.6, "0.80"), (42.1, "1.14")],
     "P3": [(0.0, "0.0"), (5.1, "16.6"), (11.5, "0.66"), (39.4, "0.99")],
@@ -123,4 +126,4 @@ for v in range(0, 61, 10):
 txt((x0 + x1) / 2, 1361, "2045 system cost saving vs. the no-wave run of the same model and policy (%)", 16.3)
 
 for ext, kw in [("png", dict(dpi=600)), ("pdf", {}), ("svg", {})]:
-    fig.savefig(f"wave_pathway_figure.{ext}", facecolor="white", **kw)
+    fig.savefig(Path(__file__).resolve().parent / f"wave_pathway_figure.{ext}", facecolor="white", **kw)

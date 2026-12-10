@@ -1,6 +1,8 @@
 # Wave energy inputs
 
-Data collected for adding wave power to the California 2035 model. Nothing here is in the model yet.
+First exploration of the wave resource and costs (11 WECC candidate sites, densities, three cost tiers), made
+before the model inputs were settled. The models do not read this folder: they use `data/wave/` (9 sites, cost
+projections P1–P6). It is kept for its figures and the density reasoning, which the report reuses.
 
 ## Files
 

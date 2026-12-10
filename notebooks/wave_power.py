@@ -1,7 +1,8 @@
 """Wave power for the California scenarios: add_wave(), the per-site cap constraint and the result table.
 
 Each site in data/wave/wave_sites.csv gets an offshore hub bus with an extendable `wave` generator
-(3-hourly profile from data/wave/generation_profiles.csv, 2019 weather) connected to its coastal node.
+(3-hourly profile from data/wave/generation_profiles.csv: one year by step, not tied to a calendar year, laid on
+the network's 2019 weather-year snapshots) connected to its coastal node.
 CapEx and OpEx come from data/wave/wave_costs.csv (Projections P1-P6, from data/wave/cost_projections/),
 interpolated to each investment period. The CapEx projections already include the export cable, so the
 hub -> shore link costs nothing by default: it has a fixed rating equal to the site cap and only its losses.

@@ -3,7 +3,7 @@ Gonzalez et al. (2024), Nat. Commun. 15:6826, Fig. 6: blue ocean, white land, pi
 type at each bus (same colours as Fig. 6), existing transmission in salmon and new transmission as wide
 translucent lavender, both binned by capacity. Also PyPSA statistics bar charts.
 
-Per network it writes, to results/pypsa_plots/:
+Per network it writes, to <variant folder>/pypsa_maps/:
   <name>_supply_map.png     pie at each bus = annual generation by energy type
   <name>_capacity_map.png   pie at each bus = installed capacity by energy type
   <name>_supply_bar.png     n.statistics.supply(...).plot.bar
@@ -46,7 +46,8 @@ import ca_pathway  # noqa: E402  (period_view)
 import wave_power  # noqa: E402  (shore_bus)
 
 REPO = Path(__file__).resolve().parents[1]
-ROOT = Path(os.environ.get("MAP_DATA_ROOT", Path.home() / "Documents" / "oahu-wave"))  # data/raw/census, naturalearth
+# Basemap shapefiles (not in git, see oahu/README.md): <MAP_DATA_ROOT>/data/raw/census and .../naturalearth
+ROOT = Path(os.environ.get("MAP_DATA_ROOT", REPO / "oahu"))
 STATES = ROOT / "data" / "raw" / "census" / "cb_2023_us_state_500k.shp"
 COUNTIES = REPO / "base" / "spatial" / "counties.geojson"   # California's 58 counties
 COUNTRIES = ROOT / "data" / "raw" / "naturalearth" / "naturalearth_lowres.shp"   # Mexico backdrop

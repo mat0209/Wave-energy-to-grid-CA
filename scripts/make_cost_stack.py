@@ -15,7 +15,7 @@ from matplotlib.patches import Patch
 
 ROOT = Path(__file__).resolve().parents[1]
 CA_DIR = ROOT / "outputs" / "pathway_lv1.25_halfcap_max3.8"
-OAHU = Path.home() / "Documents" / "oahu-wave" / "oahu"
+OAHU = ROOT / "oahu"
 
 # group: (colour, black edge); stacked bottom to top in this order
 STYLE = {

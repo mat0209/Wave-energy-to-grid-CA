@@ -1,21 +1,27 @@
-import sys
+"""Wave cost projections P1-P6: (a) CapEx and (b) fixed OpEx, 2025-2050.
+
+Reads data/wave/cost_projections/{capex,opex}.csv and writes wave_cost_figure.{png,pdf,svg} next to this script.
+"""
+from pathlib import Path
+
 import matplotlib
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 import pandas as pd
 
-XLSX = sys.argv[1] if len(sys.argv) > 1 else "Wave CapEx_OpEx Values.xlsx"
+HERE = Path(__file__).resolve().parent
+SRC = HERE.parent / "data" / "wave" / "cost_projections"
 
 
-def load(sheet, scale=1.0):
-    df = pd.read_excel(XLSX, sheet_name=sheet, header=None, index_col=0).iloc[:, :4]
-    years = [int(y) for y in df.loc["Year"]]
-    rows = df.drop("Year").astype(float) * scale
+def load(name, scale=1.0):
+    df = pd.read_csv(SRC / f"{name}.csv", index_col=0).drop(columns="Notes", errors="ignore")
+    years = [int(y) for y in df.columns]
+    rows = df.astype(float) * scale
     return years, [rows.iloc[i].tolist() for i in range(6)]
 
 
-years, capex = load("CAPEX")
-_, opex = load("OPEX", 1000.0)  # M$/MW-yr -> k$/MW-yr
+years, capex = load("capex")
+_, opex = load("opex", 1000.0)  # M$/MW-yr -> k$/MW-yr
 
 labels = ["P1  Baca et al.", "P2  Baca et al.", "P3  Baca et al.", "P4  CorPower",
           "P5  Gonzalez et al.", "P6  Gonzalez et al."]
@@ -78,4 +84,4 @@ panel(axes[1], opex, "(b) Fixed operating cost", "OpEx (k$/MW-yr)", (0, 111),
 
 fig.tight_layout(w_pad=3)
 for ext, kw in [("png", dict(dpi=300)), ("pdf", {}), ("svg", {})]:
-    fig.savefig(f"wave_cost_figure.{ext}", facecolor="white", **kw)
+    fig.savefig(HERE / f"wave_cost_figure.{ext}", facecolor="white", **kw)

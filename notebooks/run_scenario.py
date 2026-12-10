@@ -1,6 +1,6 @@
 """Run one scenario from the command line (same steps as california_2035.ipynb), e.g.
 
-    CA_SOLVER=highs pypsa-usa/.venv/bin/python notebooks/run_scenario.py --network zones4 --wave moderate --tag highs
+    CA_SOLVER=highs pypsa-usa/.venv/bin/python notebooks/run_scenario.py --network zones4 --wave P2 --tag highs
 
 Writes outputs/<scenario>/ (tables, figures, metrics.csv, network.nc) and refreshes outputs/comparison.csv.
 """
@@ -12,7 +12,7 @@ import ca_helpers as ca
 ap = argparse.ArgumentParser()
 ap.add_argument("--network", default="zones4", choices=list(ca.NETWORKS))
 ap.add_argument("--year", type=int, default=ca.DEFAULT_YEAR, choices=ca.YEARS, help="single-year networks only")
-ap.add_argument("--wave", help="wave cost scenario (aggressive / moderate / conservative); omit for no wave")
+ap.add_argument("--wave", choices=ca.wave_power.SCENARIOS, help="wave cost projection; omit for no wave")
 ap.add_argument("--wave-max-mw", type=float, default=3800)
 ap.add_argument("--renewables", choices=["annual", "hourly", "strict"])
 ap.add_argument("--renewable-share", type=float, default=1.0)

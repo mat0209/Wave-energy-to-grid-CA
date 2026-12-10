@@ -4,9 +4,12 @@
 runs in `outputs/pathway_lv1.25_halfcap_max3.8/` and the O'ahu runs in `oahu/results/oahu/`. Run it
 from this folder (`report_figures/`).
 
-`wave_cost_figure.py` (wave cost projections P1–P6) reads `Wave CapEx_OpEx Values.xlsx`, which is not in the
-repository; `data/wave/cost_projections/` holds the same numbers as CSV. `wave_pathway_figure.py` draws the
-method diagram. Both write their PNG next to them.
+Two more figures have their own script, each writing its PNG (and PDF, SVG) next to it:
+
+- `wave_cost_figure.py`: wave cost projections P1–P6, CapEx and fixed OpEx, from `data/wave/cost_projections/`.
+- `wave_pathway_figure.py`: overview of the 28 runs (2045 saving and wave capacity per model, policy and cost
+  projection). Its numbers are typed into the script from `outputs/pathway_lv1.25_halfcap_max3.8/pathways_careful2045.csv`
+  and `oahu/results/oahu/pathways.csv`; `scripts/make_run_matrix.py` draws a similar chart straight from those files.
 
 ```bash
 python make_wave_figures.py

@@ -2,12 +2,15 @@
 
 Base case: the PyPSA-USA California reference config
 (`pypsa-usa/workflow/repo_data/config/config.california.yaml`), run with the
-overlays in `configs/` and split into 25 nodes.
+overlays in `configs/` and split into 25 nodes. The report's runs are the 2030 → 2040 → 2045 pathway with wave
+energy (sections *Wave energy* and *Pathway runs*); the single-year 2035 and 2040 networks are for the scenario
+notebook.
 
 ## Changes vs. the reference model
 
 - **Renewable profiles:** atlite with ERA5 2019 weather instead of GODEEEP, whose data is only on Sherlock. The weather year stays 2019 (`configs/config.california.atlite.yaml`).
-- **Single horizon:** one model year at a time instead of 2030/2035/2040/2045, so it runs on a laptop. There is no 2036 in the CPUC SERVM demand (`configs/config.california.light.yaml`).
+- **Horizons:** the scenario notebook solves one model year at a time (`configs/config.california.light.yaml`); the
+  pathway runs use 2030, 2040 and 2045 in one network, solved myopically (`configs/config.california.pathway.yaml`).
 - **Model years 2035 and 2040:** both networks are in `base/`; the notebook picks one with `YEAR`. 2040 matches the
   year of the wave cost table and SB 100's 95 % clean target. It is built with the overlays
   `configs/config.california.2040.yaml` (and `config.california.2040.county.yaml` for 25 nodes), see *Building the
@@ -17,8 +20,6 @@ overlays in `configs/` and split into 25 nodes.
 - **Diablo Canyon kept in 2040:** PyPSA-USA gives it a 60-year lifetime (online 1985), so its 2.3 GW still run in
   2040. Its current state authorization (SB 846) only extends operation to about 2030; we keep it anyway, as a
   simplifying assumption (extension assumed).
-- **Multi-year runs** (several horizons in one network) are possible with `foresight: myopic`, one horizon solved
-  after the other, each about as heavy as a single-year solve. Not set up: the notebook tables assume one year.
 - **Reliability:** a 15% energy reserve margin (ERM) is on (`opts: REM-ERM-3h`). With 4 zones it binds in 3 of 2,920 time steps and keeps 2.2 GW of peaking gas (OCGT); with 25 nodes it binds in 4.
 - **Export price:** exports are paid a flat **40 $/MWh** instead of the EIA "wholesale" series (`configs/config.california.light.yaml`).
   - The EIA series is actually retail-priced (PyPSA-USA issue #807). It paid ~168 $/MWh against ~54 $/MWh in-state, so the model built generation just to export.
@@ -80,7 +81,8 @@ wave power, one central wave scenario should be re-run on the 58-county model as
 - **System cost across resolutions:** it includes the annualised cost of the existing AC grid, recomputed link by link,
   so it changes with the number of nodes (0.96 G$ with 4 zones, 3.4 G$ with 58 counties). Compare costs without it.
 
-Refresh `base/spatial/` after solving any of these runs. The 25-node run is read from `outputs/25bus_base_2035/`:
+Refresh `base/spatial/` after solving any of these runs. The 25-node run is read from
+`outputs/archive_2035/25bus_base_2035/`:
 
 ```bash
 pypsa-usa/.venv/bin/python scripts/export_spatial.py
@@ -99,6 +101,40 @@ cd pypsa-usa/workflow
 cd ../..
 pypsa-usa/.venv/bin/python scripts/update_base.py
 ```
+
+## Wave energy
+
+`notebooks/wave_power.py` adds the wave sites to any network (single-year or pathway).
+
+- **Sites:** 9 sites off California (`data/wave/wave_sites.csv`), each tied to the coastal node of its county
+  (`node_hybrid25`). Each gets an offshore hub bus, an extendable `wave` generator and an export link to that node.
+- **Profiles:** CorPower C4 power matrix applied to the DOE wave hindcast, one 3-hourly year per site
+  (`data/wave/generation_profiles.csv`), divided by the 400 kW maximum of the power matrix, then multiplied by an
+  availability of 0.95 and an array loss of 0.95. The export link loses 2%.
+- **Costs:** six projections P1–P6 (`data/wave/wave_costs.csv`, built from `data/wave/cost_projections/`),
+  interpolated to each model year and annualised at 7% over 20 years, zero marginal cost. The CapEx includes the
+  export cable, so the export link has no cost of its own; its rating is the site cap.
+- **Site caps:** `data/wave/site_capacity_bounds.csv` gives each site's area and its capacity at 5 and 13 MW/km².
+  The final runs cap each site at min(half the 13 MW/km² bound, 3,800 MW).
+- Wave counts as renewable (and clean) for the policy targets.
+
+## Pathway runs (2030–2045)
+
+The report's California results. `notebooks/ca_pathway.py` solves 2030, then 2040 with the 2030 build fixed, then
+2045 (PyPSA-USA's myopic foresight), each year with its own CPUC SERVM demand and technology costs.
+
+- **Policies:** `base` (no clean-energy target; the AB 32 CO₂ cap and the 15% reserve margin still apply) and `sb100`:
+  60% renewable in 2030 (annual), 95% clean in 2040 (annual, SB 1020) and 95% clean matched hourly in 2045 (instead
+  of SB 100's 100%). Existing nuclear counts as clean from 2040; no new nuclear.
+- **Wave cases:** none, or one of P1–P6, so 14 pathways.
+- **Final variant** `lv1.25_halfcap_max3.8`: transmission may grow to 1.25× today's line volume over the whole
+  pathway, wave sites capped as above, and 2045 re-solved with Gurobi's NumericFocus (`CAREFUL_YEARS=2045`, run
+  names end in `_careful2045`). The final runs used Gurobi 11.0.3.
+- **Network:** `base/network_pathway_hybrid25_lv1.25.nc`, built by `LL=v1.25 scripts/runs/build_ca_pathway.sh`
+  (overlay `configs/config.california.pathway.yaml` stacked on the 25-node overlays).
+- **Run:** `scripts/runs/run_ca_pathways.sh` runs the 14 pathways two at a time (1–2 h each) and writes the summary.
+- **Results:** `outputs/pathway_lv1.25_halfcap_max3.8/`: one folder per pathway with tables and figures per year, and
+  `pathways_careful2045.csv`. The solved networks are not in git.
 
 ## Building the network (Snakemake)
 
@@ -140,7 +176,7 @@ needs neither Snakemake nor the data.
   prepared network at solve time, so changing them needs no Snakemake rebuild. Changing the export price in the
   notebook matches a full Snakemake rebuild: relative objective difference 2×10⁻⁷, identical capacities.
 - **Renewable policy** (`renewables`, off by default). Eligible carriers: solar, onshore wind, floating offshore wind,
-  geothermal, biomass, hydro (wave once added), both in California and as out-of-state contracted resources on the
+  geothermal, biomass, hydro and wave, both in California and as out-of-state contracted resources on the
   import buses. Nuclear counts only with `nuclear_counts: True` (SB 100 counts it as clean).
   - `"annual"`: over the year, eligible generation minus exports ≥ `renewable_share` × California load. Exports are
     subtracted so renewable power sold out of state does not count. With 1.0, fossil and unspecified imports can
@@ -171,7 +207,7 @@ needs neither Snakemake nor the data.
   (in git), and the solved `network.nc` (not in git, 40–80 MB). A result is reused only if its saved parameters match.
 - **Comparison:** the last cell builds `outputs/comparison.csv` from every scenario's `metrics.csv`.
 
-`outputs/25bus_base_2035/` is the base case. `outputs/4bus_base_2035/` has the same parameters on the 4-zone network, and
-`outputs/4bus_base_2035_exp50/` and `outputs/4bus_base_2035_exp-eia-wholesale/` keep earlier 4-zone runs (exports at
-50 $/MWh and at the EIA "wholesale" price). `outputs/25bus_re100-annual_2035_nuc/` is 100% clean over the year with
-existing nuclear only; `..._nuc_newnuc/` also allows new nuclear (19 GW built).
+The 2035 runs are in `outputs/archive_2035/`: `25bus_base_2035/` is the 2035 base case, `4bus_base_2035/` has the
+same parameters on the 4-zone network, `4bus_base_2035_exp50/` and `4bus_base_2035_exp-eia-wholesale/` keep the
+export-price tests, `25bus_re100-annual_2035_nuc/` is 100% clean over the year with existing nuclear only and
+`..._nuc_newnuc/` also allows new nuclear (19 GW built). `outputs/` keeps the single-year 2040 runs.

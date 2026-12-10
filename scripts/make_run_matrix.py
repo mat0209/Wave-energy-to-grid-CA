@@ -16,7 +16,7 @@ from matplotlib.patches import FancyBboxPatch
 ROOT = Path(__file__).resolve().parents[1]
 OUT = ROOT / "outputs"
 CA_CSV = OUT / "pathway_lv1.25_halfcap_max3.8" / "pathways_careful2045.csv"
-OAHU_CSV = Path.home() / "Documents/oahu-wave/oahu/results/oahu/pathways.csv"
+OAHU_CSV = ROOT / "oahu" / "results" / "oahu" / "pathways.csv"
 WAVES = ["none", "P1", "P2", "P3", "P4", "P5", "P6"]
 BLUES = ["#c6dbef", "#9ecae1", "#6baed6", "#4292c6", "#2171b5", "#08519c"]
 INK, GREY = "#222222", "#6b6b6b"      # also used by make_wave_savings_dumbbell.py
