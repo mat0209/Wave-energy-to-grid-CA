@@ -13,11 +13,16 @@
 2. **O'ahu:** a single-bus PyPSA model with 6 wave sites, same years, with and without the Hawai'i RPS.
 3. Compare each case with a no-wave reference.
 
-**Status:** the final runs are done and the report is being written. The California runs of the report are the
+**Status:** complete. The report, executive summary and poster are in `deliverables/`. The California runs of the report are the
 `lv1.25_halfcap_max3.8` variant of `notebooks/ca_pathway.py` (transmission expansion up to 1.25× today's line
 volume, each wave site capped at min(half its upper bound, 3.8 GW)).
 
 ## Repository layout
+
+**Deliverables**
+
+- `deliverables/`: the final report (`Final_Report.pdf`), its executive summary (`Executive_Summary.pdf`) and the
+  poster (`Poster.pdf`).
 
 **California model**
 
